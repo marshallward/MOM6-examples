@@ -33,7 +33,8 @@
 
 
 # User-defined configuration
--include config.mk
+CONFIG ?= config.mk
+-include $(CONFIG)
 
 # Build configuration
 BUILD ?= build
@@ -46,8 +47,7 @@ FMS_BUILD ?= ../shared/fms/build
 # Autoconf configuration
 CODEBASE ?= ../src/MOM6
 MAKEFILE_IN ?= $(CODEBASE)/ac/Makefile.in
-CONFIGURE_AC ?= $(CODEBASE)/ac/configure.ac
-M4DIR ?= $(CODEBASE)/ac/m4
+CONFIGURE ?= $(CODEBASE)/configure
 MAKEDEP ?= $(CODEBASE)/ac/makedep
 
 # Run configuration
@@ -102,7 +102,7 @@ export PYTHON
 
 # Verify that BUILD is not set to the current directory
 # (which would clobber this Makefile)
-MAKEPATH = $(realpath $(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
+MAKEPATH = $(realpath $(dir $(abspath $(firstword $(MAKEFILE_LIST)))))
 ifeq ($(MAKEPATH), $(realpath $(BUILD)))
   $(error BUILD cannot be set to the current directory)
 endif
@@ -118,35 +118,20 @@ MAKEFLAGS += -rR
 all: $(BUILD)/MOM6
 
 # NOTE: If libFMS has changed, then we completely rebuild MOM6
-$(BUILD)/MOM6: $(wildcard $(CODEBASE)/src/*)
-$(BUILD)/MOM6: $(wildcard $(CODEBASE)/src/*/*)
-$(BUILD)/MOM6: $(wildcard $(CODEBASE)/src/*/*/*)
-$(BUILD)/MOM6: $(wildcard $(CODEBASE)/config_src/drivers/solo_driver/*)
-$(BUILD)/MOM6: $(wildcard $(CODEBASE)/config_src/infra/*/*)
-$(BUILD)/MOM6: $(wildcard $(CODEBASE)/config_src/external/*/*)
 $(BUILD)/MOM6: $(FMS_BUILD)/libFMS.a
-$(BUILD)/MOM6: $(BUILD)/Makefile
+$(BUILD)/MOM6: $(BUILD)/Makefile FORCE
 	$(MAKE) -C $(BUILD) MOM6
 
-$(BUILD)/Makefile: $(BUILD)/config.status $(BUILD)/Makefile.in
+$(BUILD)/Makefile: $(BUILD)/config.status $(MAKEFILE_IN)
 	cd $(BUILD) && ./config.status
 
-$(BUILD)/config.status: $(BUILD)/configure $(FMS_BUILD)/libFMS.a
+$(BUILD)/config.status: $(CONFIGURE) $(FMS_BUILD)/libFMS.a | $(BUILD)
 	cd $(BUILD) && \
 	PATH="${PATH}:$(dir $(abspath $(MAKEDEP)))" \
-	./configure -n $(CONFIG_FLAGS)
+	$(abspath $(CONFIGURE)) -n $(CONFIG_FLAGS)
 
-$(BUILD)/Makefile.in: $(MAKEFILE_IN) | $(BUILD)
-	cp $(MAKEFILE_IN) $(BUILD)/Makefile.in
-
-$(BUILD)/configure: $(BUILD)/configure.ac $(BUILD)/m4
-	autoreconf $(BUILD)
-
-$(BUILD)/configure.ac: $(CONFIGURE_AC) | $(BUILD)
-	cp $(CONFIGURE_AC) $(BUILD)/configure.ac
-
-$(BUILD)/m4: $(M4DIR) | $(BUILD)
-	cp -r $(M4DIR) $(BUILD)
+$(CONFIGURE):
+	$(MAKE) -C $(CODEBASE) configure
 
 $(BUILD):
 	mkdir -p $@
